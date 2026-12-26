@@ -91,19 +91,25 @@ async function updateCourse(userId, courseId, payload) {
 }
 
 async function deleteCourse(userId, courseId, { force = false } = {}) {
-  const course = await ensureCourseOwnedBy(courseId, userId);
-  const linkedAssignmentsCount = await Assignment.count({ where: { courseId: course.id } });
+  return sequelize.transaction(async (transaction) => {
+    const course = await ensureCourseOwnedBy(courseId, userId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const linkedAssignmentsCount = await Assignment.count({
+      where: { courseId: course.id },
+      transaction,
+    });
 
-  if (linkedAssignmentsCount > 0 && !force) {
-    throw new AppError(
-      `Cannot delete course because ${linkedAssignmentsCount} linked assignment(s) exist. Pass force=true after user confirmation to delete linked assignments.`,
-      409,
-      null,
-      { linkedAssignmentsCount }
-    );
-  }
+    if (linkedAssignmentsCount > 0 && !force) {
+      throw new AppError(
+        `Cannot delete course because ${linkedAssignmentsCount} linked assignment(s) exist. Pass force=true after user confirmation to delete linked assignments.`,
+        409,
+        null,
+        { linkedAssignmentsCount }
+      );
+    }
 
-  await sequelize.transaction(async (transaction) => {
     if (linkedAssignmentsCount > 0) {
       await Assignment.destroy({ where: { courseId: course.id }, transaction });
     }
@@ -111,12 +117,12 @@ async function deleteCourse(userId, courseId, { force = false } = {}) {
     await StudySchedule.update({ courseId: null }, { where: { courseId: course.id }, transaction });
     await Resource.update({ courseId: null }, { where: { courseId: course.id }, transaction });
     await course.destroy({ transaction });
-  });
 
-  return {
-    deletedCourseId: course.id,
-    deletedAssignmentsCount: linkedAssignmentsCount,
-  };
+    return {
+      deletedCourseId: course.id,
+      deletedAssignmentsCount: linkedAssignmentsCount,
+    };
+  });
 }
 
 module.exports = {

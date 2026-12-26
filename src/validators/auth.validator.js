@@ -1,9 +1,14 @@
 const { body } = require('express-validator');
+const { normalizeEmail } = require('../utils/email');
 
 const passwordRule = (field) =>
   body(field)
+    .exists({ values: 'null' })
+    .withMessage(`${field} is required`)
+    .bail()
     .isString()
     .withMessage(`${field} must be a string`)
+    .bail()
     .isLength({ min: 8, max: 128 })
     .withMessage(`${field} must be between 8 and 128 characters`)
     .matches(/[A-Za-z]/)
@@ -13,12 +18,24 @@ const passwordRule = (field) =>
 
 const registerValidator = [
   body('name')
+    .exists({ values: 'null' })
+    .withMessage('Name is required')
+    .bail()
+    .isString()
+    .withMessage('Name must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Name is required')
     .isLength({ min: 2, max: 120 })
     .withMessage('Name must be between 2 and 120 characters'),
   body('email')
+    .exists({ values: 'null' })
+    .withMessage('Email is required')
+    .bail()
+    .isString()
+    .withMessage('Email must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Email is required')
@@ -26,31 +43,45 @@ const registerValidator = [
     .withMessage('Must be a valid email address')
     .isLength({ max: 191 })
     .withMessage('Email must not exceed 191 characters')
-    .normalizeEmail(),
+    .customSanitizer(normalizeEmail),
   passwordRule('password'),
 ];
 
 const loginValidator = [
   body('email')
+    .exists({ values: 'null' })
+    .withMessage('Email is required')
+    .bail()
+    .isString()
+    .withMessage('Email must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Email is required')
     .isEmail()
     .withMessage('Must be a valid email address')
-    .normalizeEmail(),
+    .customSanitizer(normalizeEmail),
   body('password')
-    .notEmpty()
+    .exists({ values: 'null' })
     .withMessage('Password is required')
+    .bail()
     .isString()
-    .withMessage('Password must be a string'),
+    .withMessage('Password must be a string')
+    .bail()
+    .notEmpty()
+    .withMessage('Password is required'),
 ];
 
 const refreshValidator = [
   body('refreshToken')
-    .notEmpty()
+    .exists({ values: 'null' })
     .withMessage('Refresh token is required')
+    .bail()
     .isString()
-    .withMessage('Refresh token must be a string'),
+    .withMessage('Refresh token must be a string')
+    .bail()
+    .notEmpty()
+    .withMessage('Refresh token is required'),
 ];
 
 const logoutValidator = [
@@ -67,6 +98,9 @@ const logoutValidator = [
 const updateProfileValidator = [
   body('name')
     .optional()
+    .isString()
+    .withMessage('Name must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Name cannot be empty')
@@ -80,6 +114,7 @@ const updateProfileValidator = [
     .optional()
     .isString()
     .withMessage('New password must be a string')
+    .bail()
     .isLength({ min: 8, max: 128 })
     .withMessage('New password must be between 8 and 128 characters')
     .matches(/[A-Za-z]/)

@@ -411,4 +411,129 @@ describe('Student CRUDS Modules, Search, Ownership & Dashboard', () => {
       .set('Authorization', `Bearer ${studentA.accessToken}`);
     expect(delRes.status).toBe(200);
   });
+
+  test('Course deletion handles missing (404), cross-student (403), conflict (409), and force=true safely', async () => {
+    const missingDel = await request(app)
+      .delete('/api/courses/999999')
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(missingDel.status).toBe(404);
+
+    const courseRes = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseName: 'Safe Delete Course',
+        courseCode: 'SD101',
+        semester: 'Semester 5',
+      });
+    const courseId = courseRes.body.data.id;
+
+    const assignRes = await request(app)
+      .post('/api/assignments')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        title: 'Protected Assignment',
+        courseId,
+        dueDate: '2027-02-15T12:00:00.000Z',
+      });
+    const scheduleRes = await request(app)
+      .post('/api/schedules')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        title: 'Linked Schedule',
+        sessionDate: '2027-02-10',
+        startTime: '09:00',
+        duration: 60,
+        courseId,
+      });
+    const resourceRes = await request(app)
+      .post('/api/resources')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        title: 'Linked PDF',
+        fileName: 'linked.pdf',
+        fileType: 'application/pdf',
+        localUri: 'file:///local/linked.pdf',
+        courseId,
+      });
+
+    // Student B cannot delete or force-delete Student A's course
+    const bForceDel = await request(app)
+      .delete(`/api/courses/${courseId}?force=true`)
+      .set('Authorization', `Bearer ${studentB.accessToken}`);
+    expect(bForceDel.status).toBe(403);
+
+    // Conflict 409 leaves both course and assignment intact
+    const conflictRes = await request(app)
+      .delete(`/api/courses/${courseId}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(conflictRes.status).toBe(409);
+    expect(conflictRes.body.data.linkedAssignmentsCount).toBe(1);
+
+    const stillThere = await request(app)
+      .get(`/api/assignments/${assignRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(stillThere.status).toBe(200);
+
+    // Force delete removes course + linked assignment and unlinks schedule/resource
+    const forceRes = await request(app)
+      .delete(`/api/courses/${courseId}?force=true`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(forceRes.status).toBe(200);
+    expect(forceRes.body.data.deletedAssignmentsCount).toBe(1);
+
+    const schedAfter = await request(app)
+      .get(`/api/schedules/${scheduleRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(schedAfter.status).toBe(200);
+    expect(schedAfter.body.data.courseId).toBeNull();
+
+    const resAfter = await request(app)
+      .get(`/api/resources/${resourceRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(resAfter.status).toBe(200);
+    expect(resAfter.body.data.courseId).toBeNull();
+  });
+
+  test('rejects non-string JSON field types across all five student CRUDS modules with 400', async () => {
+    const courseRes = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseName: 'Validation Course',
+        courseCode: 'VC101',
+        semester: 'Semester 5',
+      });
+    const courseId = courseRes.body.data.id;
+
+    const badCourse = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({ courseName: 12345, courseCode: true, semester: ['S5'], lecturer: {} });
+    expect(badCourse.status).toBe(400);
+
+    const badAssignment = await request(app)
+      .post('/api/assignments')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({ title: false, courseId, dueDate: 20270101, description: ['bad'] });
+    expect(badAssignment.status).toBe(400);
+
+    const badNote = await request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({ title: { text: 'obj' }, content: 999 });
+    expect(badNote.status).toBe(400);
+
+    const badSchedule = await request(app)
+      .post('/api/schedules')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({ title: ['Session'], sessionDate: 20270110, startTime: true, duration: 60 });
+    expect(badSchedule.status).toBe(400);
+
+    const badResource = await request(app)
+      .post('/api/resources')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({ title: 111, fileName: true, fileType: ['pdf'], localUri: { path: 'x' } });
+    expect(badResource.status).toBe(400);
+  });
 });

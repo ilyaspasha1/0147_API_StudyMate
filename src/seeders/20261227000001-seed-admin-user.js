@@ -2,11 +2,12 @@
 
 const bcrypt = require('bcryptjs');
 const { env } = require('../config/env');
+const { normalizeEmail } = require('../utils/email');
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    const adminEmail = env.adminSeed.email.trim().toLowerCase();
+    const adminEmail = normalizeEmail(env.adminSeed.email);
     const adminName = env.adminSeed.name.trim();
     const adminPassword = env.adminSeed.password;
 
@@ -48,7 +49,7 @@ module.exports = {
   },
 
   async down(queryInterface) {
-    const adminEmail = env.adminSeed.email.trim().toLowerCase();
+    const adminEmail = normalizeEmail(env.adminSeed.email);
     await queryInterface.bulkDelete('users', {
       email: adminEmail,
       role: 'ADMIN',

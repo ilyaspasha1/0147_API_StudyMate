@@ -8,6 +8,7 @@ const {
   verifyRefreshToken,
   hashToken,
 } = require('../utils/token');
+const { normalizeEmail } = require('../utils/email');
 
 async function issueTokenPair(user, transaction = undefined) {
   const accessToken = generateAccessToken(user);
@@ -42,7 +43,7 @@ async function registerStudent({ name, email, password, role }) {
     throw new AppError('Public registration cannot assign a non-Student role', 403);
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = normalizeEmail(email);
   const existing = await User.findOne({ where: { email: normalizedEmail } });
   if (existing) {
     throw new AppError('Email address is already registered', 409);
@@ -71,7 +72,7 @@ async function registerStudent({ name, email, password, role }) {
 }
 
 async function loginUser({ email, password }) {
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = normalizeEmail(email);
   const user = await User.scope('withPassword').findOne({
     where: { email: normalizedEmail },
   });
@@ -113,7 +114,7 @@ async function refreshSession({ refreshToken }) {
 
   const tokenHash = hashToken(refreshToken);
 
-  return sequelize.transaction(async (transaction) => {
+  const result = await sequelize.transaction(async (transaction) => {
     const storedToken = await RefreshToken.findOne({
       where: {
         tokenHash,
@@ -138,7 +139,7 @@ async function refreshSession({ refreshToken }) {
 
     if (user.accountStatus !== 'ACTIVE') {
       await revokeAllUserRefreshTokens(user.id, transaction);
-      throw new AppError('Your account has been deactivated. Please contact an administrator.', 403);
+      return { deactivated: true };
     }
 
     storedToken.revokedAt = new Date();
@@ -146,10 +147,19 @@ async function refreshSession({ refreshToken }) {
 
     const tokens = await issueTokenPair(user, transaction);
     return {
-      user: user.toSafeJSON(),
-      ...tokens,
+      deactivated: false,
+      payload: {
+        user: user.toSafeJSON(),
+        ...tokens,
+      },
     };
   });
+
+  if (result.deactivated) {
+    throw new AppError('Your account has been deactivated. Please contact an administrator.', 403);
+  }
+
+  return result.payload;
 }
 
 async function logoutSession({ refreshToken, allDevices, user }) {
@@ -195,28 +205,37 @@ async function getProfile(userId) {
 }
 
 async function updateProfile(userId, { name, currentPassword, newPassword }) {
-  const user = await User.scope('withPassword').findByPk(userId);
-  if (!user) {
-    throw new AppError('User profile not found', 404);
-  }
-
-  if (name !== undefined) {
-    user.name = name.trim();
-  }
-
-  if (newPassword !== undefined) {
-    if (!currentPassword) {
-      throw new AppError('Current password is required to set a new password', 400);
+  return sequelize.transaction(async (transaction) => {
+    const user = await User.scope('withPassword').findByPk(userId, { transaction });
+    if (!user) {
+      throw new AppError('User profile not found', 404);
     }
-    const matches = await comparePassword(currentPassword, user.passwordHash);
-    if (!matches) {
-      throw new AppError('Current password is incorrect', 400);
-    }
-    user.passwordHash = await hashPassword(newPassword);
-  }
 
-  await user.save();
-  return user.toSafeJSON();
+    if (name !== undefined) {
+      user.name = name.trim();
+    }
+
+    let passwordChanged = false;
+    if (newPassword !== undefined) {
+      if (!currentPassword) {
+        throw new AppError('Current password is required to set a new password', 400);
+      }
+      const matches = await comparePassword(currentPassword, user.passwordHash);
+      if (!matches) {
+        throw new AppError('Current password is incorrect', 400);
+      }
+      user.passwordHash = await hashPassword(newPassword);
+      passwordChanged = true;
+    }
+
+    await user.save({ transaction });
+
+    if (passwordChanged) {
+      await revokeAllUserRefreshTokens(user.id, transaction);
+    }
+
+    return user.toSafeJSON();
+  });
 }
 
 module.exports = {

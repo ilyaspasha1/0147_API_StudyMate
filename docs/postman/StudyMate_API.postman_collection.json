@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "StudyMate API (0147_API_StudyMate)",
-    "description": "Complete Postman v2.1 collection covering Auth, Profile, Student Dashboard, 5 CRUDS modules, Admin APIs, Activity Logs, and Negative/Security tests.",
+    "description": "Complete Postman v2.1 collection ordered for safe sequential Collection Runner execution: Setup -> Auth -> CRUDS -> Dashboard -> Negative & Security -> Admin Operations -> Cleanup & Logout.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -17,7 +17,10 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('Service ok', () => pm.expect(body.data.status).to.eql('ok'));"
+                  "pm.test('Success true and service ok', () => {",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.status).to.eql('ok');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -43,6 +46,7 @@
                   "pm.test('Status is 201 or 409', () => pm.expect([201, 409]).to.include(pm.response.code));",
                   "if (pm.response.code === 201) {",
                   "  const d = pm.response.json().data;",
+                  "  pm.test('No passwordHash exposed', () => pm.expect(d.user.passwordHash).to.be.undefined);",
                   "  pm.environment.set('studentAccessToken', d.accessToken);",
                   "  pm.environment.set('studentRefreshToken', d.refreshToken);",
                   "  pm.environment.set('studentId', d.user.id);",
@@ -97,6 +101,7 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "const d = pm.response.json().data;",
+                  "pm.test('Role is STUDENT', () => pm.expect(d.user.role).to.eql('STUDENT'));",
                   "pm.environment.set('studentAccessToken', d.accessToken);",
                   "pm.environment.set('studentRefreshToken', d.refreshToken);",
                   "pm.environment.set('studentId', d.user.id);"
@@ -148,6 +153,7 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "const d = pm.response.json().data;",
+                  "pm.test('Role is ADMIN', () => pm.expect(d.user.role).to.eql('ADMIN'));",
                   "pm.environment.set('adminAccessToken', d.accessToken);",
                   "pm.environment.set('adminRefreshToken', d.refreshToken);"
                 ],
@@ -174,6 +180,7 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "const d = pm.response.json().data;",
+                  "pm.test('Refresh token rotated', () => pm.expect(d.refreshToken).to.not.eql(pm.environment.get('studentRefreshToken')));",
                   "pm.environment.set('studentAccessToken', d.accessToken);",
                   "pm.environment.set('studentRefreshToken', d.refreshToken);"
                 ],
@@ -194,7 +201,20 @@
         {
           "name": "Get Profile",
           "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json().data;",
+                  "pm.test('Profile contains safe fields', () => {",
+                  "  pm.expect(user.email).to.be.a('string');",
+                  "  pm.expect(user.passwordHash).to.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
           "request": {
             "method": "GET",
@@ -205,7 +225,16 @@
         {
           "name": "Update Profile",
           "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Name updated', () => pm.expect(pm.response.json().data.name).to.eql('Student A Updated'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
           "request": {
             "method": "PUT",
@@ -216,42 +245,11 @@
             "body": { "mode": "raw", "raw": "{\n  \"name\": \"Student A Updated\"\n}" },
             "url": "{{baseUrl}}/profile"
           }
-        },
-        {
-          "name": "Logout (run after finishing tests)",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{studentAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{studentRefreshToken}}\"\n}" },
-            "url": "{{baseUrl}}/auth/logout"
-          }
         }
       ]
     },
     {
-      "name": "3. Student Dashboard",
-      "item": [
-        {
-          "name": "Get Student Dashboard",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/dashboard"
-          }
-        }
-      ]
-    },
-    {
-      "name": "4. Courses (CRUDS)",
+      "name": "3. Courses (CRUDS)",
       "item": [
         {
           "name": "Create Course",
@@ -261,7 +259,9 @@
               "script": {
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.environment.set('courseId', pm.response.json().data.id);"
+                  "const data = pm.response.json().data;",
+                  "pm.test('Course created with ID', () => pm.expect(data.id).to.be.a('number'));",
+                  "pm.environment.set('courseId', data.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -282,6 +282,22 @@
         },
         {
           "name": "List Courses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated data returned', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data).to.be.an('array');",
+                  "  pm.expect(body.meta.total).to.be.at.least(1);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -290,6 +306,18 @@
         },
         {
           "name": "Search Courses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Search returns array', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -298,6 +326,18 @@
         },
         {
           "name": "Get Course By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Correct course returned', () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.environment.get('courseId'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -306,6 +346,18 @@
         },
         {
           "name": "Update Course",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Semester updated', () => pm.expect(pm.response.json().data.semester).to.eql('Semester 6'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [
@@ -315,27 +367,11 @@
             "body": { "mode": "raw", "raw": "{\n  \"semester\": \"Semester 6\"\n}" },
             "url": "{{baseUrl}}/courses/{{courseId}}"
           }
-        },
-        {
-          "name": "Delete Course (409 if assignments linked)",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/courses/{{courseId}}"
-          }
-        },
-        {
-          "name": "Force Delete Course (with linked assignments)",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/courses/{{courseId}}?force=true"
-          }
         }
       ]
     },
     {
-      "name": "5. Assignments (CRUDS)",
+      "name": "4. Assignments (CRUDS)",
       "item": [
         {
           "name": "Create Assignment",
@@ -345,7 +381,9 @@
               "script": {
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.environment.set('assignmentId', pm.response.json().data.id);"
+                  "const data = pm.response.json().data;",
+                  "pm.test('Assignment created', () => pm.expect(data.id).to.be.a('number'));",
+                  "pm.environment.set('assignmentId', data.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -366,6 +404,18 @@
         },
         {
           "name": "List & Filter Assignments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Filtered assignments returned', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -374,6 +424,18 @@
         },
         {
           "name": "Search Assignments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Search matched assignment', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -382,6 +444,18 @@
         },
         {
           "name": "Get Assignment By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Correct assignment returned', () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.environment.get('assignmentId'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -390,6 +464,18 @@
         },
         {
           "name": "Update Assignment Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status updated to In Progress', () => pm.expect(pm.response.json().data.status).to.eql('In Progress'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [
@@ -399,19 +485,11 @@
             "body": { "mode": "raw", "raw": "{\n  \"status\": \"In Progress\"\n}" },
             "url": "{{baseUrl}}/assignments/{{assignmentId}}"
           }
-        },
-        {
-          "name": "Delete Assignment",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/assignments/{{assignmentId}}"
-          }
         }
       ]
     },
     {
-      "name": "6. Study Notes (CRUDS)",
+      "name": "5. Study Notes (CRUDS)",
       "item": [
         {
           "name": "Create Note",
@@ -421,7 +499,9 @@
               "script": {
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.environment.set('noteId', pm.response.json().data.id);"
+                  "const data = pm.response.json().data;",
+                  "pm.test('Note created', () => pm.expect(data.id).to.be.a('number'));",
+                  "pm.environment.set('noteId', data.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -442,6 +522,18 @@
         },
         {
           "name": "List Notes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Notes list returned', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -450,6 +542,18 @@
         },
         {
           "name": "Search Notes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Search matched note', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -458,6 +562,18 @@
         },
         {
           "name": "Get Note By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Correct note returned', () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.environment.get('noteId'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -466,6 +582,22 @@
         },
         {
           "name": "Update Note",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test('Title updated and course unlinked', () => {",
+                  "  pm.expect(data.title).to.eql('MVVM Notes (Revised)');",
+                  "  pm.expect(data.courseId).to.be.null;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [
@@ -475,19 +607,11 @@
             "body": { "mode": "raw", "raw": "{\n  \"title\": \"MVVM Notes (Revised)\",\n  \"courseId\": null\n}" },
             "url": "{{baseUrl}}/notes/{{noteId}}"
           }
-        },
-        {
-          "name": "Delete Note",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/notes/{{noteId}}"
-          }
         }
       ]
     },
     {
-      "name": "7. Study Schedules (CRUDS)",
+      "name": "6. Study Schedules (CRUDS)",
       "item": [
         {
           "name": "Create Study Schedule",
@@ -497,7 +621,9 @@
               "script": {
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.environment.set('scheduleId', pm.response.json().data.id);"
+                  "const data = pm.response.json().data;",
+                  "pm.test('Schedule created', () => pm.expect(data.id).to.be.a('number'));",
+                  "pm.environment.set('scheduleId', data.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -518,6 +644,18 @@
         },
         {
           "name": "List Schedules (Chronological + Date Filter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Filtered schedules returned', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -526,6 +664,18 @@
         },
         {
           "name": "Search Schedules",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Search matched schedule', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -534,6 +684,18 @@
         },
         {
           "name": "Get Schedule By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Correct schedule returned', () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.environment.get('scheduleId'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -542,6 +704,22 @@
         },
         {
           "name": "Update Schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test('Schedule updated', () => {",
+                  "  pm.expect(data.status).to.eql('Completed');",
+                  "  pm.expect(data.duration).to.eql(60);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [
@@ -551,19 +729,11 @@
             "body": { "mode": "raw", "raw": "{\n  \"status\": \"Completed\",\n  \"duration\": 60\n}" },
             "url": "{{baseUrl}}/schedules/{{scheduleId}}"
           }
-        },
-        {
-          "name": "Delete Schedule",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/schedules/{{scheduleId}}"
-          }
         }
       ]
     },
     {
-      "name": "8. Academic Resources (CRUDS)",
+      "name": "7. Academic Resources (CRUDS)",
       "item": [
         {
           "name": "Create Resource Metadata",
@@ -573,7 +743,9 @@
               "script": {
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.environment.set('resourceId', pm.response.json().data.id);"
+                  "const data = pm.response.json().data;",
+                  "pm.test('Resource created', () => pm.expect(data.id).to.be.a('number'));",
+                  "pm.environment.set('resourceId', data.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -594,6 +766,18 @@
         },
         {
           "name": "List Resources",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Resources list returned', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -602,6 +786,18 @@
         },
         {
           "name": "Search Resources",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Search matched resource', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -610,6 +806,18 @@
         },
         {
           "name": "Get Resource By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Correct resource returned', () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.environment.get('resourceId'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
@@ -618,6 +826,18 @@
         },
         {
           "name": "Update Resource Metadata",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Resource title updated', () => pm.expect(pm.response.json().data.title).to.eql('Week 5 Slides (Updated)'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [
@@ -627,188 +847,43 @@
             "body": { "mode": "raw", "raw": "{\n  \"title\": \"Week 5 Slides (Updated)\",\n  \"description\": \"Updated lecture PDF notes\"\n}" },
             "url": "{{baseUrl}}/resources/{{resourceId}}"
           }
-        },
-        {
-          "name": "Delete Resource Metadata",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
-            "url": "{{baseUrl}}/resources/{{resourceId}}"
-          }
         }
       ]
     },
     {
-      "name": "9. Admin Operations",
+      "name": "8. Student Dashboard",
       "item": [
         {
-          "name": "Admin Dashboard & Statistics",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/dashboard"
-          }
-        },
-        {
-          "name": "List / Search Students",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/students?search=Student&page=1&limit=20"
-          }
-        },
-        {
-          "name": "Get Student Detail",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/students/{{studentId}}"
-          }
-        },
-        {
-          "name": "Update Student Account",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Student A (Admin Verified)\"\n}" },
-            "url": "{{baseUrl}}/admin/students/{{studentId}}"
-          }
-        },
-        {
-          "name": "Deactivate Student",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"INACTIVE\"\n}" },
-            "url": "{{baseUrl}}/admin/students/{{studentId}}/status"
-          }
-        },
-        {
-          "name": "Activate Student",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"ACTIVE\"\n}" },
-            "url": "{{baseUrl}}/admin/students/{{studentId}}/status"
-          }
-        },
-        {
-          "name": "Admin Create Course",
+          "name": "Get Student Dashboard",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 201) pm.environment.set('adminCourseId', pm.response.json().data.id);"
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const summary = pm.response.json().data.summary;",
+                  "pm.test('Summary counts populated', () => {",
+                  "  pm.expect(summary.coursesCount).to.be.at.least(1);",
+                  "  pm.expect(summary.assignmentsCount).to.be.at.least(1);",
+                  "  pm.expect(summary.notesCount).to.be.at.least(1);",
+                  "  pm.expect(summary.schedulesCount).to.be.at.least(1);",
+                  "  pm.expect(summary.resourcesCount).to.be.at.least(1);",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
             }
           ],
           "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"userId\": {{studentId}},\n  \"courseName\": \"Admin Managed Course\",\n  \"courseCode\": \"ADM101\",\n  \"lecturer\": \"Admin Lecturer\",\n  \"semester\": \"Semester 5\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/courses"
-          }
-        },
-        {
-          "name": "Admin List / Search Courses",
-          "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/courses?search=ADM"
-          }
-        },
-        {
-          "name": "Admin Update Course",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"courseName\": \"Admin Managed Course Updated\"\n}" },
-            "url": "{{baseUrl}}/admin/courses/{{adminCourseId}}"
-          }
-        },
-        {
-          "name": "Admin Create Assignment",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 201) pm.environment.set('adminAssignmentId', pm.response.json().data.id);"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"courseId\": {{adminCourseId}},\n  \"title\": \"Admin Assigned Task\",\n  \"dueDate\": \"2027-02-01T12:00:00.000Z\",\n  \"status\": \"Planned\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/assignments"
-          }
-        },
-        {
-          "name": "Admin List / Search Assignments",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/assignments?search=Admin"
-          }
-        },
-        {
-          "name": "Admin Delete Assignment",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/assignments/{{adminAssignmentId}}"
-          }
-        },
-        {
-          "name": "Admin Delete Course",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/courses/{{adminCourseId}}"
-          }
-        },
-        {
-          "name": "Admin View Activity Logs",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
-            "url": "{{baseUrl}}/admin/activity-logs?page=1&limit=20"
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/dashboard"
           }
         }
       ]
     },
     {
-      "name": "10. Negative & Security Tests",
+      "name": "9. Negative & Security Tests",
       "item": [
         {
           "name": "Invalid Registration (400)",
@@ -820,6 +895,21 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"name\": \"X\",\n  \"email\": \"bad-email\",\n  \"password\": \"123\"\n}" },
             "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Invalid Field Types Rejected (400)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"courseName\": 12345,\n  \"courseCode\": true,\n  \"semester\": [\"S5\"]\n}" },
+            "url": "{{baseUrl}}/courses"
           }
         },
         {
@@ -933,6 +1023,28 @@
           }
         },
         {
+          "name": "Admin Accessing Private Student Schedules (403)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/schedules"
+          }
+        },
+        {
+          "name": "Admin Accessing Private Student Resources (403)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/resources"
+          }
+        },
+        {
           "name": "Invalid Study Schedule Duration (400)",
           "event": [
             { "listen": "test", "script": { "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"], "type": "text/javascript" } }
@@ -945,6 +1057,511 @@
             ],
             "body": { "mode": "raw", "raw": "{\n  \"title\": \"Bad Duration\",\n  \"sessionDate\": \"2027-01-10\",\n  \"startTime\": \"10:00\",\n  \"duration\": 0\n}" },
             "url": "{{baseUrl}}/schedules"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Admin Operations",
+      "item": [
+        {
+          "name": "Admin Dashboard & Statistics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Summary present', () => pm.expect(pm.response.json().data.summary).to.have.property('totalStudents'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/dashboard"
+          }
+        },
+        {
+          "name": "List / Search Students",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Students returned', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/students?search=Student&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Student Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Detail includes counts', () => pm.expect(pm.response.json().data).to.have.property('coursesCount'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/students/{{studentId}}"
+          }
+        },
+        {
+          "name": "Update Student Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Student name updated', () => pm.expect(pm.response.json().data.name).to.eql('Student A (Admin Verified)'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Student A (Admin Verified)\"\n}" },
+            "url": "{{baseUrl}}/admin/students/{{studentId}}"
+          }
+        },
+        {
+          "name": "Deactivate Student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is INACTIVE', () => pm.expect(pm.response.json().data.accountStatus).to.eql('INACTIVE'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"INACTIVE\"\n}" },
+            "url": "{{baseUrl}}/admin/students/{{studentId}}/status"
+          }
+        },
+        {
+          "name": "Verify Deactivated Student Blocked (403)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/profile"
+          }
+        },
+        {
+          "name": "Activate Student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is ACTIVE', () => pm.expect(pm.response.json().data.accountStatus).to.eql('ACTIVE'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"ACTIVE\"\n}" },
+            "url": "{{baseUrl}}/admin/students/{{studentId}}/status"
+          }
+        },
+        {
+          "name": "Re-login Student A (Restore Refresh Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.environment.set('studentAccessToken', d.accessToken);",
+                  "pm.environment.set('studentRefreshToken', d.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Admin Create Course",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('adminCourseId', pm.response.json().data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{studentId}},\n  \"courseName\": \"Admin Managed Course\",\n  \"courseCode\": \"ADM101\",\n  \"lecturer\": \"Admin Lecturer\",\n  \"semester\": \"Semester 5\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/courses"
+          }
+        },
+        {
+          "name": "Admin List / Search Courses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Admin courses matched', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/courses?search=ADM"
+          }
+        },
+        {
+          "name": "Admin Get Course By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Owner included', () => pm.expect(pm.response.json().data).to.have.property('owner'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/courses/{{adminCourseId}}"
+          }
+        },
+        {
+          "name": "Admin Update Course",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Course updated', () => pm.expect(pm.response.json().data.courseName).to.eql('Admin Managed Course Updated'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"courseName\": \"Admin Managed Course Updated\"\n}" },
+            "url": "{{baseUrl}}/admin/courses/{{adminCourseId}}"
+          }
+        },
+        {
+          "name": "Admin Create Assignment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('adminAssignmentId', pm.response.json().data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseId\": {{adminCourseId}},\n  \"title\": \"Admin Assigned Task\",\n  \"dueDate\": \"2027-02-01T12:00:00.000Z\",\n  \"status\": \"Planned\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/assignments"
+          }
+        },
+        {
+          "name": "Admin List / Search Assignments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Admin assignments matched', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/assignments?search=Admin"
+          }
+        },
+        {
+          "name": "Admin Get Assignment By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Assignment matches ID', () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.environment.get('adminAssignmentId'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/assignments/{{adminAssignmentId}}"
+          }
+        },
+        {
+          "name": "Admin Update Assignment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status updated', () => pm.expect(pm.response.json().data.status).to.eql('In Progress'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"In Progress\"\n}" },
+            "url": "{{baseUrl}}/admin/assignments/{{adminAssignmentId}}"
+          }
+        },
+        {
+          "name": "Admin Delete Assignment",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/assignments/{{adminAssignmentId}}"
+          }
+        },
+        {
+          "name": "Admin Delete Course",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/courses/{{adminCourseId}}"
+          }
+        },
+        {
+          "name": "Admin View Activity Logs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Activity logs recorded', () => pm.expect(pm.response.json().data).to.be.an('array').with.lengthOf.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }],
+            "url": "{{baseUrl}}/admin/activity-logs?page=1&limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Cleanup & Logout",
+      "item": [
+        {
+          "name": "Delete Course Conflict Safeguard (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 409 conflict while assignment linked', () => pm.response.to.have.status(409));",
+                  "pm.test('linkedAssignmentsCount reported', () => pm.expect(pm.response.json().data.linkedAssignmentsCount).to.be.at.least(1));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/courses/{{courseId}}"
+          }
+        },
+        {
+          "name": "Delete Assignment",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/assignments/{{assignmentId}}"
+          }
+        },
+        {
+          "name": "Delete Note",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/notes/{{noteId}}"
+          }
+        },
+        {
+          "name": "Delete Schedule",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/schedules/{{scheduleId}}"
+          }
+        },
+        {
+          "name": "Delete Resource Metadata",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/resources/{{resourceId}}"
+          }
+        },
+        {
+          "name": "Force Delete Course",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentAccessToken}}" }],
+            "url": "{{baseUrl}}/courses/{{courseId}}?force=true"
+          }
+        },
+        {
+          "name": "Logout Student A",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{studentRefreshToken}}\"\n}" },
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "Verify Revoked Refresh Token Rejected (401)",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{studentRefreshToken}}\"\n}" },
+            "url": "{{baseUrl}}/auth/refresh"
           }
         }
       ]

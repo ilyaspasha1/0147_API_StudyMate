@@ -211,4 +211,139 @@ describe('Admin APIs, RBAC Restrictions & ActivityLog Monitoring', () => {
       .set('Authorization', `Bearer ${adminTokens.accessToken}`);
     expect(deleteLog.status).toBe(404);
   });
+
+  test('reassigning a course owner transfers assignments and unlinks Student A private notes, schedules, and resources', async () => {
+    const courseRes = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseName: 'Confidential Course',
+        courseCode: 'SEC404',
+        semester: 'Semester 5',
+      });
+    expect(courseRes.status).toBe(201);
+    const courseId = courseRes.body.data.id;
+
+    const assignmentRes = await request(app)
+      .post('/api/assignments')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseId,
+        title: 'Course Assignment',
+        dueDate: '2027-02-20T12:00:00.000Z',
+        status: 'Planned',
+      });
+    expect(assignmentRes.status).toBe(201);
+
+    const noteRes = await request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseId,
+        title: 'Private Note A',
+        content: 'Student A private study note',
+      });
+    expect(noteRes.status).toBe(201);
+
+    const scheduleRes = await request(app)
+      .post('/api/schedules')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseId,
+        title: 'Private Schedule A',
+        sessionDate: '2027-02-18',
+        startTime: '10:00',
+        duration: 60,
+      });
+    expect(scheduleRes.status).toBe(201);
+
+    const resourceRes = await request(app)
+      .post('/api/resources')
+      .set('Authorization', `Bearer ${studentA.accessToken}`)
+      .send({
+        courseId,
+        title: 'Private Resource A',
+        fileName: 'private_a.pdf',
+        fileType: 'application/pdf',
+        localUri: 'file:///local/private_a.pdf',
+      });
+    expect(resourceRes.status).toBe(201);
+
+    // Admin reassigns course from Student A to Student B
+    const reassignRes = await request(app)
+      .put(`/api/admin/courses/${courseId}`)
+      .set('Authorization', `Bearer ${adminTokens.accessToken}`)
+      .send({
+        userId: studentB.user.id,
+        courseName: 'Student B Renamed Course',
+      });
+    expect(reassignRes.status).toBe(200);
+    expect(reassignRes.body.data.userId).toBe(studentB.user.id);
+
+    // Course and assignment belong to Student B; Student A cannot access them
+    const bCourse = await request(app)
+      .get(`/api/courses/${courseId}`)
+      .set('Authorization', `Bearer ${studentB.accessToken}`);
+    expect(bCourse.status).toBe(200);
+
+    const aCourse = await request(app)
+      .get(`/api/courses/${courseId}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(aCourse.status).toBe(403);
+
+    const bAssignment = await request(app)
+      .get(`/api/assignments/${assignmentRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentB.accessToken}`);
+    expect(bAssignment.status).toBe(200);
+    expect(bAssignment.body.data.userId).toBe(studentB.user.id);
+
+    // Student A's private records must have courseId=null and expose NO Student B course info
+    const aNotes = await request(app)
+      .get(`/api/notes/${noteRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(aNotes.status).toBe(200);
+    expect(aNotes.body.data.courseId).toBeNull();
+    expect(aNotes.body.data.course).toBeNull();
+
+    const aSchedules = await request(app)
+      .get(`/api/schedules/${scheduleRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(aSchedules.status).toBe(200);
+    expect(aSchedules.body.data.courseId).toBeNull();
+    expect(aSchedules.body.data.course).toBeNull();
+
+    const aResources = await request(app)
+      .get(`/api/resources/${resourceRes.body.data.id}`)
+      .set('Authorization', `Bearer ${studentA.accessToken}`);
+    expect(aResources.status).toBe(200);
+    expect(aResources.body.data.courseId).toBeNull();
+    expect(aResources.body.data.course).toBeNull();
+  });
+
+  test('supports dotted and plus-addressed admin login and student email updates without stripping', async () => {
+    const { user: dotAdmin, password: dotPassword } = await createAdminUser({
+      email: 'admin.ops+pam@gmail.com',
+    });
+
+    const loginRes = await request(app).post('/api/auth/login').send({
+      email: '  ADMIN.OPS+PAM@Gmail.com ',
+      password: dotPassword,
+    });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user.email).toBe(dotAdmin.email);
+
+    const updRes = await request(app)
+      .put(`/api/admin/students/${studentA.user.id}`)
+      .set('Authorization', `Bearer ${loginRes.body.data.accessToken}`)
+      .send({ email: 'Alice.Smith+UMY@Gmail.com' });
+    expect(updRes.status).toBe(200);
+    expect(updRes.body.data.email).toBe('alice.smith+umy@gmail.com');
+
+    // Invalid non-string admin payload rejected with 400
+    const badStatus = await request(app)
+      .patch(`/api/admin/students/${studentA.user.id}/status`)
+      .set('Authorization', `Bearer ${loginRes.body.data.accessToken}`)
+      .send({ accountStatus: true });
+    expect(badStatus.status).toBe(400);
+  });
 });

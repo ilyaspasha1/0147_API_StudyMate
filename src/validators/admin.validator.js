@@ -1,5 +1,6 @@
 const { body, query } = require('express-validator');
 const { ASSIGNMENT_STATUSES } = require('./assignment.validator');
+const { normalizeEmail } = require('../utils/email');
 
 const ACCOUNT_STATUSES = ['ACTIVE', 'INACTIVE'];
 const TARGET_TYPES = ['USER', 'COURSE', 'ASSIGNMENT'];
@@ -15,6 +16,9 @@ const listStudentsValidator = [
 const updateStudentValidator = [
   body('name')
     .optional()
+    .isString()
+    .withMessage('Name must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Name cannot be empty')
@@ -22,23 +26,33 @@ const updateStudentValidator = [
     .withMessage('Name must be between 2 and 120 characters'),
   body('email')
     .optional()
+    .isString()
+    .withMessage('Email must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Email cannot be empty')
     .isEmail()
     .withMessage('Must be a valid email address')
     .isLength({ max: 191 })
-    .normalizeEmail(),
+    .customSanitizer(normalizeEmail),
   body('accountStatus')
     .optional()
+    .isString()
+    .withMessage('accountStatus must be a string')
+    .bail()
     .isIn(ACCOUNT_STATUSES)
     .withMessage(`accountStatus must be one of: ${ACCOUNT_STATUSES.join(', ')}`),
 ];
 
 const updateStudentStatusValidator = [
   body('accountStatus')
-    .notEmpty()
+    .exists({ values: 'null' })
     .withMessage('accountStatus is required')
+    .bail()
+    .isString()
+    .withMessage('accountStatus must be a string')
+    .bail()
     .isIn(ACCOUNT_STATUSES)
     .withMessage(`accountStatus must be one of: ${ACCOUNT_STATUSES.join(', ')}`),
 ];
@@ -60,31 +74,94 @@ const createAdminCourseValidator = [
     .withMessage('userId must be a positive integer')
     .toInt(),
   body('courseName')
+    .exists({ values: 'null' })
+    .withMessage('Course name is required')
+    .bail()
+    .isString()
+    .withMessage('Course name must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Course name is required')
     .isLength({ min: 2, max: 150 }),
   body('courseCode')
+    .exists({ values: 'null' })
+    .withMessage('Course code is required')
+    .bail()
+    .isString()
+    .withMessage('Course code must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Course code is required')
     .isLength({ min: 2, max: 50 }),
   body('semester')
+    .exists({ values: 'null' })
+    .withMessage('Semester is required')
+    .bail()
+    .isString()
+    .withMessage('Semester must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Semester is required')
     .isLength({ min: 1, max: 50 }),
-  body('lecturer').optional({ values: 'null' }).trim().isLength({ max: 120 }),
-  body('description').optional({ values: 'null' }).trim().isLength({ max: 2000 }),
+  body('lecturer')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Lecturer name must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 120 }),
+  body('description')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Description must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 2000 }),
 ];
 
 const updateAdminCourseValidator = [
   body('userId').optional().isInt({ min: 1 }).toInt(),
-  body('courseName').optional().trim().notEmpty().isLength({ min: 2, max: 150 }),
-  body('courseCode').optional().trim().notEmpty().isLength({ min: 2, max: 50 }),
-  body('semester').optional().trim().notEmpty().isLength({ min: 1, max: 50 }),
-  body('lecturer').optional({ values: 'null' }).trim().isLength({ max: 120 }),
-  body('description').optional({ values: 'null' }).trim().isLength({ max: 2000 }),
+  body('courseName')
+    .optional()
+    .isString()
+    .withMessage('Course name must be a string')
+    .bail()
+    .trim()
+    .notEmpty()
+    .isLength({ min: 2, max: 150 }),
+  body('courseCode')
+    .optional()
+    .isString()
+    .withMessage('Course code must be a string')
+    .bail()
+    .trim()
+    .notEmpty()
+    .isLength({ min: 2, max: 50 }),
+  body('semester')
+    .optional()
+    .isString()
+    .withMessage('Semester must be a string')
+    .bail()
+    .trim()
+    .notEmpty()
+    .isLength({ min: 1, max: 50 }),
+  body('lecturer')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Lecturer name must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 120 }),
+  body('description')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Description must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 2000 }),
 ];
 
 const listAdminAssignmentsValidator = [
@@ -114,28 +191,88 @@ const createAdminAssignmentValidator = [
     .withMessage('userId must be a positive integer')
     .toInt(),
   body('title')
+    .exists({ values: 'null' })
+    .withMessage('Title is required')
+    .bail()
+    .isString()
+    .withMessage('Title must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Title is required')
     .isLength({ min: 2, max: 200 }),
   body('dueDate')
+    .exists({ values: 'null' })
+    .withMessage('Due date is required')
+    .bail()
+    .isString()
+    .withMessage('Due date must be a string')
+    .bail()
+    .trim()
     .notEmpty()
     .withMessage('Due date is required')
     .isISO8601()
     .withMessage('Due date must be a valid ISO-8601 date/time'),
-  body('status').optional().isIn(ASSIGNMENT_STATUSES),
-  body('description').optional({ values: 'null' }).trim().isLength({ max: 5000 }),
-  body('attachmentRef').optional({ values: 'null' }).trim().isLength({ max: 500 }),
+  body('status')
+    .optional()
+    .isString()
+    .withMessage('Status must be a string')
+    .bail()
+    .isIn(ASSIGNMENT_STATUSES),
+  body('description')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Description must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 5000 }),
+  body('attachmentRef')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Attachment reference must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 500 }),
 ];
 
 const updateAdminAssignmentValidator = [
   body('courseId').optional().isInt({ min: 1 }).toInt(),
   body('userId').optional().isInt({ min: 1 }).toInt(),
-  body('title').optional().trim().notEmpty().isLength({ min: 2, max: 200 }),
-  body('dueDate').optional().isISO8601(),
-  body('status').optional().isIn(ASSIGNMENT_STATUSES),
-  body('description').optional({ values: 'null' }).trim().isLength({ max: 5000 }),
-  body('attachmentRef').optional({ values: 'null' }).trim().isLength({ max: 500 }),
+  body('title')
+    .optional()
+    .isString()
+    .withMessage('Title must be a string')
+    .bail()
+    .trim()
+    .notEmpty()
+    .isLength({ min: 2, max: 200 }),
+  body('dueDate')
+    .optional()
+    .isString()
+    .withMessage('Due date must be a string')
+    .bail()
+    .trim()
+    .isISO8601(),
+  body('status')
+    .optional()
+    .isString()
+    .withMessage('Status must be a string')
+    .bail()
+    .isIn(ASSIGNMENT_STATUSES),
+  body('description')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Description must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 5000 }),
+  body('attachmentRef')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Attachment reference must be a string')
+    .bail()
+    .trim()
+    .isLength({ max: 500 }),
 ];
 
 const listActivityLogsValidator = [

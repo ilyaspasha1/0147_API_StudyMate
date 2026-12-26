@@ -18,15 +18,27 @@ function isValidCalendarDate(value) {
 
 const createScheduleValidator = [
   body('title')
+    .exists({ values: 'null' })
+    .withMessage('Title is required')
+    .bail()
+    .isString()
+    .withMessage('Title must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Title is required')
     .isLength({ min: 2, max: 200 })
     .withMessage('Title must be between 2 and 200 characters'),
   body('sessionDate')
+    .exists({ values: 'null' })
+    .withMessage('sessionDate is required')
+    .bail()
+    .isString()
+    .withMessage('sessionDate must be a string')
+    .bail()
+    .trim()
     .notEmpty()
     .withMessage('sessionDate is required')
-    .isString()
     .custom((value) => {
       if (!isValidCalendarDate(value)) {
         throw new Error('sessionDate must be a valid YYYY-MM-DD date');
@@ -34,9 +46,15 @@ const createScheduleValidator = [
       return true;
     }),
   body('startTime')
+    .exists({ values: 'null' })
+    .withMessage('startTime is required')
+    .bail()
+    .isString()
+    .withMessage('startTime must be a string')
+    .bail()
+    .trim()
     .notEmpty()
     .withMessage('startTime is required')
-    .isString()
     .matches(TIME_REGEX)
     .withMessage('startTime must be a valid 24-hour time (HH:mm or HH:mm:ss)'),
   body('duration')
@@ -47,6 +65,9 @@ const createScheduleValidator = [
     .toInt(),
   body('status')
     .optional()
+    .isString()
+    .withMessage('status must be a string')
+    .bail()
     .isIn(SCHEDULE_STATUSES)
     .withMessage(`status must be one of: ${SCHEDULE_STATUSES.join(', ')}`),
   optionalCourseId,
@@ -55,6 +76,9 @@ const createScheduleValidator = [
 const updateScheduleValidator = [
   body('title')
     .optional()
+    .isString()
+    .withMessage('Title must be a string')
+    .bail()
     .trim()
     .notEmpty()
     .withMessage('Title cannot be empty')
@@ -63,6 +87,9 @@ const updateScheduleValidator = [
   body('sessionDate')
     .optional()
     .isString()
+    .withMessage('sessionDate must be a string')
+    .bail()
+    .trim()
     .custom((value) => {
       if (!isValidCalendarDate(value)) {
         throw new Error('sessionDate must be a valid YYYY-MM-DD date');
@@ -72,6 +99,9 @@ const updateScheduleValidator = [
   body('startTime')
     .optional()
     .isString()
+    .withMessage('startTime must be a string')
+    .bail()
+    .trim()
     .matches(TIME_REGEX)
     .withMessage('startTime must be a valid 24-hour time (HH:mm or HH:mm:ss)'),
   body('duration')
@@ -81,6 +111,9 @@ const updateScheduleValidator = [
     .toInt(),
   body('status')
     .optional()
+    .isString()
+    .withMessage('status must be a string')
+    .bail()
     .isIn(SCHEDULE_STATUSES)
     .withMessage(`status must be one of: ${SCHEDULE_STATUSES.join(', ')}`),
   optionalCourseId,

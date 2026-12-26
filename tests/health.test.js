@@ -37,4 +37,46 @@ describe('Health & General Error Handling', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
+
+  test('trust proxy defaults to disabled and is opt-in via parseTrustProxy / createApp', async () => {
+    const { env, parseTrustProxy } = require('../src/config/env');
+
+    expect(app.get('trust proxy')).toBe(false);
+    expect(parseTrustProxy(undefined)).toBe(false);
+    expect(parseTrustProxy('')).toBe(false);
+    expect(parseTrustProxy('false')).toBe(false);
+    expect(parseTrustProxy('0')).toBe(false);
+    expect(parseTrustProxy('1')).toBe(1);
+    expect(parseTrustProxy('2')).toBe(2);
+    expect(parseTrustProxy('true')).toBe(true);
+    expect(parseTrustProxy('loopback')).toBe('loopback');
+
+    const express = require('express');
+    const untrustedApp = app.createApp({ ...env, trustProxy: false, isTest: true });
+    const trustedApp = app.createApp({ ...env, trustProxy: 1, isTest: true });
+
+    expect(untrustedApp.get('trust proxy')).toBe(false);
+    expect(trustedApp.get('trust proxy')).toBe(1);
+
+    const untrustedProbe = express();
+    untrustedProbe.set('trust proxy', untrustedApp.get('trust proxy'));
+    untrustedProbe.get('/__test-ip', (req, res) => res.json({ ip: req.ip }));
+
+    const trustedProbe = express();
+    trustedProbe.set('trust proxy', trustedApp.get('trust proxy'));
+    trustedProbe.get('/__test-ip', (req, res) => res.json({ ip: req.ip }));
+
+    const spoofedIp = '203.0.113.42';
+    const untrustedRes = await request(untrustedProbe)
+      .get('/__test-ip')
+      .set('X-Forwarded-For', spoofedIp);
+    expect(untrustedRes.status).toBe(200);
+    expect(untrustedRes.body.ip).not.toBe(spoofedIp);
+
+    const trustedRes = await request(trustedProbe)
+      .get('/__test-ip')
+      .set('X-Forwarded-For', spoofedIp);
+    expect(trustedRes.status).toBe(200);
+    expect(trustedRes.body.ip).toBe(spoofedIp);
+  });
 });

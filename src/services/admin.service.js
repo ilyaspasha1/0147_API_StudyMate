@@ -13,6 +13,7 @@ const { parsePagination, getSearchTerm } = require('../utils/pagination');
 const { revokeAllUserRefreshTokens } = require('./auth.service');
 const { recordActivity, getRecentActivities } = require('./activityLog.service');
 const { attachLinkedAssignmentCounts } = require('./course.service');
+const { normalizeEmail } = require('../utils/email');
 
 const OWNER_INCLUDE = {
   model: User,
@@ -155,7 +156,7 @@ async function updateStudent(actorUserId, studentId, payload) {
     const changes = [];
 
     if (payload.email !== undefined) {
-      const normalizedEmail = payload.email.trim().toLowerCase();
+      const normalizedEmail = normalizeEmail(payload.email);
       if (normalizedEmail !== student.email) {
         const duplicate = await User.findOne({
           where: { email: normalizedEmail, id: { [Op.ne]: student.id } },
@@ -320,6 +321,20 @@ async function updateCourse(actorUserId, courseId, payload) {
           { where: { courseId: course.id }, transaction }
         );
       }
+      await Promise.all([
+        Note.update(
+          { courseId: null },
+          { where: { courseId: course.id, userId: { [Op.ne]: targetStudent.id } }, transaction }
+        ),
+        StudySchedule.update(
+          { courseId: null },
+          { where: { courseId: course.id, userId: { [Op.ne]: targetStudent.id } }, transaction }
+        ),
+        Resource.update(
+          { courseId: null },
+          { where: { courseId: course.id, userId: { [Op.ne]: targetStudent.id } }, transaction }
+        ),
+      ]);
       course.userId = targetStudent.id;
     }
 
@@ -355,7 +370,10 @@ async function updateCourse(actorUserId, courseId, payload) {
 
 async function deleteCourse(actorUserId, courseId, { force = false } = {}) {
   return sequelize.transaction(async (transaction) => {
-    const course = await Course.findByPk(courseId, { transaction });
+    const course = await Course.findByPk(courseId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
     if (!course) {
       throw new AppError('Course not found', 404);
     }

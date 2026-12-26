@@ -17,11 +17,29 @@ function parseCorsOrigins(rawOrigin) {
     .filter(Boolean);
 }
 
+function parseTrustProxy(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return false;
+  }
+  const trimmed = String(rawValue).trim();
+  if (trimmed === '' || trimmed.toLowerCase() === 'false' || trimmed === '0') {
+    return false;
+  }
+  if (trimmed.toLowerCase() === 'true') {
+    return true;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    return Number.parseInt(trimmed, 10);
+  }
+  return trimmed;
+}
+
 const env = {
   nodeEnv,
   isProduction,
   isTest,
   port: Number.parseInt(process.env.PORT || '3000', 10),
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   db: {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number.parseInt(process.env.DB_PORT || '3306', 10),
@@ -58,4 +76,4 @@ function validateRequiredEnv() {
   }
 }
 
-module.exports = { env, validateRequiredEnv };
+module.exports = { env, validateRequiredEnv, parseTrustProxy };

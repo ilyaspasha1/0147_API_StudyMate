@@ -85,6 +85,7 @@ RESTful backend API for **StudyMate – Student Academic Task Manager**, built w
 | :--- | :--- | :--- |
 | `NODE_ENV` | `development` | `development`, `test`, or `production` |
 | `PORT` | `3000` | HTTP server port |
+| `TRUST_PROXY` | `false` | Opt-in Express `trust proxy` setting (`false` by default; set to `1`, `true`, or `loopback` only behind a trusted reverse proxy) |
 | `DB_HOST` | `127.0.0.1` | MySQL/MariaDB host |
 | `DB_PORT` | `3306` | MySQL/MariaDB port |
 | `DB_NAME` | `studymate_db` | Primary application database name |
@@ -259,7 +260,7 @@ npm test
 
 ### Postman Collection
 Import both files from `docs/postman/`:
-1. `StudyMate_API.postman_collection.json` (10 folders, 68 requests)
+1. `StudyMate_API.postman_collection.json` (11 folders, 77 requests, ordered for safe sequential Collection Runner execution)
 2. `StudyMate_Local.postman_environment.json`
 
-Select **StudyMate Local** as the active environment, set `adminPassword` to match your local `.env` `ADMIN_PASSWORD`, and run folders in order (Folder 10 contains negative & security verification tests).
+Select **StudyMate Local** as the active environment, set `adminPassword` to match your local `.env` `ADMIN_PASSWORD`, and run Folders 1–11 in order (Negative & Security tests run in Folder 9 while records and tokens are active; destructive deletes and Logout execute last in Folder 11).
