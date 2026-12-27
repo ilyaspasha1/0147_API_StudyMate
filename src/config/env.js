@@ -34,6 +34,28 @@ function parseTrustProxy(rawValue) {
   return trimmed;
 }
 
+function parseOptionalBoolean(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return undefined;
+  }
+  const normalized = String(rawValue).trim().toLowerCase();
+  if (normalized === '') {
+    return undefined;
+  }
+  if (normalized === 'true' || normalized === '1') {
+    return true;
+  }
+  if (normalized === 'false' || normalized === '0') {
+    return false;
+  }
+  return undefined;
+}
+
+function isLoopbackHost(host) {
+  const normalized = String(host || '').trim().toLowerCase();
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+
 const env = {
   nodeEnv,
   isProduction,
@@ -47,6 +69,10 @@ const env = {
     testName: process.env.DB_TEST_NAME || 'studymate_test',
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : '',
+    ssl: parseOptionalBoolean(process.env.DB_SSL) === true,
+    sslRejectUnauthorized: parseOptionalBoolean(process.env.DB_SSL_REJECT_UNAUTHORIZED) !== false,
+    sslCa: process.env.DB_SSL_CA ? process.env.DB_SSL_CA.trim() : '',
+    allowPublicKeyRetrieval: parseOptionalBoolean(process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL),
   },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET || '',
@@ -76,4 +102,4 @@ function validateRequiredEnv() {
   }
 }
 
-module.exports = { env, validateRequiredEnv, parseTrustProxy };
+module.exports = { env, validateRequiredEnv, parseTrustProxy, isLoopbackHost };

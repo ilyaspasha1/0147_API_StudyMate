@@ -1,5 +1,6 @@
 const mysql = require('mysql2/promise');
 const { env } = require('../config/env');
+const dbConfig = require('../config/database');
 
 async function initDatabase({ targetDbName } = {}) {
   const useTest = process.argv.includes('--test') || process.env.NODE_ENV === 'test';
@@ -9,11 +10,15 @@ async function initDatabase({ targetDbName } = {}) {
     throw new Error(`Invalid database name: "${dbName}". Only alphanumeric characters and underscores are allowed.`);
   }
 
+  const configKey = useTest ? 'test' : env.nodeEnv;
+  const targetConfig = dbConfig[configKey] || dbConfig.development;
+
   const connection = await mysql.createConnection({
-    host: env.db.host,
-    port: env.db.port,
-    user: env.db.user,
-    password: env.db.password,
+    ...(targetConfig.dialectOptions || {}),
+    host: targetConfig.host,
+    port: targetConfig.port,
+    user: targetConfig.username,
+    password: targetConfig.password,
   });
 
   try {
